@@ -1,127 +1,116 @@
-# WioBot — AI Voice Assistant for Seeed Wio Terminal
+# WioBot — Multimodal AI Voice Assistant for Seeed Wio Terminal
 
-An autonomous, standalone voice-interacting robot companion built on the **Seeed Wio Terminal** (SAMD51 + RTL8720DN) that connects directly to cloud multimodal LLMs (**Google Gemini** or **OpenAI GPT**) over TLS without requiring an external computer, Python bridge, or relay server.
+**WioBot** turns the **Seeed Wio Terminal** (SAMD51 + RTL8720DN Wi-Fi) into a standalone, expressive desktop voice assistant with animated eyes, synthesized buzzer audio feedback, and real-time voice conversation across **three AI providers**:
 
----
-
-## Live Preview & Facial Animations
-
-| Idle / Happy State (`HAPPY`) | Listening State (`LISTENING`) |
-| :---: | :---: |
-| ![WioBot Happy Idle](assets/wiobot-idle-happy.gif) | ![WioBot Listening](assets/wiobot-listening.gif) |
-| Cyan arched eyes with natural blinking, smooth gaze tracking, and **`Press A to speak`** prompt. | Green concentric eyes with outer audio rings while capturing **3.5 seconds** of voice input. |
-
-### Supported Expressions & Audio Feedback
-* **`HAPPY` (Cyan):** Arched smiling eyes + ascending cheerful chime.
-* **`LISTENING` (Green):** Concentric eyes with outer ring + start/stop capture beeps.
-* **`THINKING` (Orange):** Asymmetric eyes scanning side-to-side while waiting for the API response.
-* **`SURPRISED` (Yellow):** Wide circular eyes with dilated pupils + rising frequency sweep.
-* **`SAD` (Blue):** Drooping slanted eyes + descending three-note melody.
-* **`ANGRY` (Red):** Sharp furrowed eyes + low double buzz.
-* **`ASLEEP` (Dark Grey):** Closed eyes with floating `zZ` indicator after 25 seconds of inactivity.
+* **Google Gemini** (`wiobot-gemini.ino`) — Direct HTTPS connection, native audio understanding (`gemini-2.5-flash`), free tier available.
+* **Groq** (`wiobot-groq.ino`) — Ultra-fast Speech-to-Text (`whisper-large-v3-turbo`) + LLM (`openai/gpt-oss-20b`) routed via **Cloudflare AI Gateway**, free tier available.
+* **OpenAI** (`wiobot-openai.ino`) — Native multimodal audio (`gpt-audio-mini`) routed via **Cloudflare AI Gateway**, requires prepaid OpenAI API credits.
 
 ---
 
-## Repository Structure
+## Features
 
-```text
-WioBot-Gemini-Voice-Assistant/
-├── assets/
-│   ├── wiobot-idle-happy.gif   # Hardware demo: Happy / Idle state
-│   └── wiobot-listening.gif   # Hardware demo: Listening state
-├── firmware/
-│   ├── wiobot-gemini/
-│   │   └── wiobot-gemini.ino                # Direct Google Gemini API (gemini-3.5-flash-lite)
-│   └── wiobot-openai/
-│       └── wiobot-openai.ino                # Direct OpenAI API (gpt-4o-mini-audio-preview)
-├── .gitignore
-├── LICENSE
-└── README.md
-```
+* **Built-in Hardware Only:** Uses the onboard microphone (`WIO_MIC`), top button **A** (`WIO_KEY_A`), LCD screen (`TFT_eSPI`), and buzzer (`WIO_BUZZER`) — no external modules required.
+* **Expressive Animated Face:** Smooth eye movement, natural blinking, idle sleep mode (`zZz...`), and color-coded facial expressions (`HAPPY`, `SURPRISED`, `SAD`, `ANGRY`, `LISTENING`, `THINKING`, `ASLEEP`) paired with custom melodies.
+* **Multilingual & ASCII-Safe Output:** Automatically detects the spoken language and enforces unaccented ASCII responses so every character renders cleanly on the standard `TFT_eSPI` bitmap font.
+* **Low-RAM Streaming Upload:** Captures 3.5 seconds of 10 kHz 16-bit PCM WAV audio (70 KB) and streams it in chunks over TLS without exhausting the SAMD51's 192 KB SRAM.
 
 ---
 
-## Key Features
-* **Direct Voice-to-Cloud Pipeline:** Captures **3.5 seconds** of 16-bit linear PCM WAV audio (**10,000 Hz** mono, 70 KB) via the onboard analog microphone (`WIO_MIC`), auto-calibrates the resting DC midpoint, encodes to Base64 in chunks, and transmits directly over HTTPS (`WiFiClientSecure`).
-* **Two Cloud Backends Included:**
-  * `firmware/wiobot-gemini/wiobot-gemini.ino` — Connects to `generativelanguage.googleapis.com` (`gemini-3.5-flash-lite`, pinned with **GTS Root R1**).
-  * `firmware/wiobot-openai/wiobot-openai.ino` — Connects to `api.openai.com` (`gpt-4o-mini-audio-preview`, pinned with **ISRG Root X1**).
-* **Automatic Language Detection:** Detects the language you speak (English, Spanish, etc.) and replies in that exact same language using clean unaccented ASCII characters compatible with the TFT bitmap font.
-* **Flicker-Free Facial Animations:** Uses a 1-bit `TFT_eSprite` off-screen buffer (`320x165` px, ~6.6 KB RAM) for smooth eye transitions, natural blinking, and sleep mode.
+## Provider Comparison & Architecture
+
+| Variant | Sketch File | Connection Path | Models Used | API Cost |
+| :--- | :--- | :--- | :--- | :--- |
+| **Google Gemini** | `wiobot-gemini/wiobot-gemini.ino` | **Direct** (`generativelanguage.googleapis.com`) | `gemini-2.5-flash` (native audio) | Free tier |
+| **Groq** | `wiobot-groq/wiobot-groq.ino` | **Cloudflare AI Gateway** (`/groq/...`) | `whisper-large-v3-turbo` + `openai/gpt-oss-20b` | Free tier |
+| **OpenAI** | `wiobot-openai/wiobot-openai.ino` | **Cloudflare AI Gateway** (`/openai/...`) | `gpt-audio-mini` (native audio) | Pay-as-you-go |
+
+### Why OpenAI and Groq Require Cloudflare AI Gateway on Wio Terminal
+
+The Wio Terminal's Wi-Fi coprocessor (**Realtek RTL8720DN**) runs an older `mbedTLS` stack that fails the TLS handshake directly against `api.openai.com` and `api.groq.com` due to modern elliptic-curve cipher suites and certificate chains.
+
+**Cloudflare AI Gateway** solves this cleanly without needing an external proxy server:
+1. `gateway.ai.cloudflare.com` terminates TLS using a cipher suite and **Google Trust Services (`GTS Root R1`)** root certificate fully supported by the RTL8720DN.
+2. Cloudflare forwards the authenticated request over modern TLS to OpenAI or Groq and logs latency, tokens, and errors in your dashboard.
 
 ---
 
-## Environment Setup & Library Installation
+## Prerequisites
 
-Follow these steps to prepare the Arduino IDE and install every required board package, firmware, and library:
+### 1. Hardware & Firmware
+* **Seeed Wio Terminal** with updated **RTL8720DN Wi-Fi firmware** (`v2.1.x` or newer).
+* **Arduino IDE** with **Seeed SAMD Boards** installed (`Tools > Board > Seeeduino Wio Terminal`).
 
-### 1. Arduino IDE & Board Package (`Seeed SAMD Boards`)
-1. Download and install **Arduino IDE** (v1.8.19 or v2.x).
-2. Open **File > Preferences** (Windows/Linux) or **Arduino IDE > Settings** (macOS).
-3. In **Additional Boards Manager URLs**, add:
-   ```text
-   https://files.seeedstudio.com/arduino/package_seeeduino_boards_index.json
+### 2. Required Arduino Libraries
+Install via Arduino Library Manager:
+* `TFT_eSPI` (included with Seeed Wio Terminal board package)
+* `Seeed_Arduino_rpcWiFi`
+* `Seeed_Arduino_rpcUnified`
+* `Seeed_Arduino_mbedtls`
+* `ArduinoJson` (v6.x or v7.x)
+
+---
+
+## Setting Up Cloudflare AI Gateway (Required for OpenAI & Groq)
+
+If you use `wiobot-gemini.ino`, **skip this section** — Gemini connects directly.
+
+For `wiobot-openai.ino` and `wiobot-groq.ino`, configure a free Cloudflare AI Gateway once:
+
+1. **Create an AI Gateway:**
+   * Log in to the [Cloudflare Dashboard](https://dash.cloudflare.com/).
+   * Go to **AI > AI Gateway** and click **Create Gateway**.
+   * Set the Gateway name to `wiobot` (or update `cfGatewayId` in the sketch to match).
+   * Copy your **Cloudflare Account ID** (32-character hex string shown in the dashboard URL or right sidebar).
+
+2. **Configure Gateway Authentication (`cf-aig-authorization`):**
+   * In **AI > AI Gateway > wiobot > Settings**, check whether **Authenticated Gateway** is enabled:
+     * **Recommended (Secure):** Keep **Authenticated Gateway** **ON**, create a Cloudflare API Token under **My Profile > API Tokens** with permission **Account > AI Gateway > Run**, and paste it into `cfApiToken`.
+     * **Alternative (Open):** Turn **Authenticated Gateway** **OFF** and remove the `cf-aig-authorization` header line from the sketch.
+   * *(Optional)* Enable **Log requests and responses** in **Settings** to inspect full JSON payloads and debug model/billing errors in real time.
+
+3. **Provider Endpoints Used by the Sketches:**
+   * **Groq Speech-to-Text:** `POST https://gateway.ai.cloudflare.com/v1/{cfAccountId}/{cfGatewayId}/groq/audio/transcriptions`
+   * **Groq Chat Completions:** `POST https://gateway.ai.cloudflare.com/v1/{cfAccountId}/{cfGatewayId}/groq/chat/completions`
+   * **OpenAI Chat Completions:** `POST https://gateway.ai.cloudflare.com/v1/{cfAccountId}/{cfGatewayId}/openai/chat/completions`
+   * Both sketches pass your provider API key directly (`Authorization: Bearer ...`) in pass-through mode—you do **not** need to store OpenAI or Groq keys inside Cloudflare Secrets Store.
+
+---
+
+## Provider-Specific Notes
+
+### Google Gemini (`wiobot-gemini.ino`)
+* Get a free API key from [Google AI Studio](https://aistudio.google.com/apikey).
+* Uses `gemini-2.5-flash` with `"thinkingConfig": {"thinkingBudget": 0}` and `"maxOutputTokens": 300` so the model responds immediately without spending output tokens on internal reasoning.
+
+### Groq (`wiobot-groq.ino`)
+* Get a free API key (`gsk_...`) from [Groq Console](https://console.groq.com/keys).
+* **Two-step pipeline:** First transcribes the WAV file with `whisper-large-v3-turbo`, then generates the reply with `openai/gpt-oss-20b`.
+* **Reasoning model tuning:** Because `openai/gpt-oss-20b` is a reasoning model, `max_tokens` is set to `300` with `"reasoning_effort": "low"` so reasoning tokens never truncate the final reply.
+* Verify in [Groq Console > Settings > Limits](https://console.groq.com/settings/limits) that both `whisper-large-v3-turbo` and `openai/gpt-oss-20b` are enabled in your project.
+
+### OpenAI (`wiobot-openai.ino`)
+* Get an API key (`sk-...`) from [OpenAI Platform](https://platform.openai.com/api-keys).
+* Uses `gpt-audio-mini` (`modalities: ["text"]`, `max_completion_tokens: 150`) to process the base64-encoded WAV audio in a single request.
+* **Billing requirement:** OpenAI does not provide free API credits; ensure you have a positive prepaid credit balance under **Settings > Billing** and `gpt-audio-mini` enabled under **Settings > Limits**.
+
+---
+
+## Quick Start
+
+1. Open the `.ino` sketch for your chosen provider (`wiobot-gemini`, `wiobot-groq`, or `wiobot-openai`).
+2. Fill in your credentials at the top of the file:
+   ```cpp
+   const char* ssid = "YOUR_WIFI_SSID";
+   const char* password = "YOUR_WIFI_PASSWORD";
+   // Plus your provider API key and (for Groq/OpenAI) cfAccountId & cfApiToken
    ```
-4. Open **Tools > Board > Boards Manager...**, search for **`Seeed SAMD Boards`**, and install the latest version.
-5. Select **Tools > Board > Seeed SAMD Boards > Seeeduino Wio Terminal**.
-
-### 2. RTL8720DN Wi-Fi & TLS Firmware Requirement
-Direct HTTPS/TLS connections to `generativelanguage.googleapis.com` and `api.openai.com` require the **RTL8720DN wireless coprocessor firmware v2.1.3 or newer** (which includes `mbedTLS` root certificate support):
-* If your Wio Terminal fails TLS handshakes (`No connection`), update the RTL8720DN firmware following Seeed Studio's official `ambd_flash_tool` guide before flashing the sketch:
-  * **Official Guide:** [Seeed Studio Wiki — Update the Wireless Core Firmware](https://wiki.seeedstudio.com/Wio-Terminal-Network-Overview/#update-the-wireless-core-firmware)
-  * **Flashing Tool Repository:** [Seeed-Studio/Seeed_Arduino_rpcUnified (`ambd_flash_tool`)](https://github.com/Seeed-Studio/Seeed_Arduino_rpcUnified)
-
-#### Quick Upgrade Steps (`ambd_flash_tool`)
-1. **Install `ambd_flash_tool`:**
-   ```bash
-   pip install ambd_flash_tool
-   ```
-2. **Erase the old wireless firmware** (with the Wio Terminal connected via USB-C):
-   ```bash
-   ambd_flash_tool erase
-   ```
-3. **Flash the latest RTL8720DN firmware:**
-   ```bash
-   ambd_flash_tool flash
-   ```
-4. **Reset the board:** Slide the Wio Terminal power switch off and back on before uploading the sketch.
-
-### 3. Required Libraries & Official Repositories
-Install or verify the following libraries in Arduino IDE (via Library Manager or manual `.zip` download from their official GitHub repositories):
-
-| Library | Official Repository / Download URL | Installation Method & Purpose |
-| :--- | :--- | :--- |
-| **`TFT_eSPI`** | [Seeed-Studio/Seeed_Arduino_LCD](https://github.com/Seeed-Studio/Seeed_Arduino_LCD) | *Pre-installed* with `Seeed SAMD Boards`. Drives the 2.4" ILI9341 LCD (`320x240`) and provides `TFT_eSprite` (1-bit off-screen buffer) for flicker-free eye animations. |
-| **`Seeed_Arduino_rpcWiFi`** | [Seeed-Studio/Seeed_Arduino_rpcWiFi](https://github.com/Seeed-Studio/Seeed_Arduino_rpcWiFi) | *Pre-installed* with `Seeed SAMD Boards` (`<rpcWiFi.h>`). Connects the SAMD51 MCU to Wi-Fi via the RTL8720DN chip. |
-| **`Seeed_Arduino_rpcUnified`** | [Seeed-Studio/Seeed_Arduino_rpcUnified](https://github.com/Seeed-Studio/Seeed_Arduino_rpcUnified) | *Pre-installed* with `Seeed SAMD Boards`. Core RPC communication layer between SAMD51 and RTL8720DN. |
-| **`Seeed_Arduino_mbedtls`** | [Seeed-Studio/Seeed_Arduino_mbedtls](https://github.com/Seeed-Studio/Seeed_Arduino_mbedtls) | *Pre-installed* with `Seeed SAMD Boards` (`<WiFiClientSecure.h>`). Handles TLS 1.2+ SSL sockets and `setCACert(root_ca)` verification. |
-| **`ArduinoJson`** *(v6.x or v7.x)* | [bblanchon/ArduinoJson](https://github.com/bblanchon/ArduinoJson) | Install via **Arduino Library Manager** (`Sketch > Include Library > Manage Libraries...` -> search **`ArduinoJson`** by *Benoit Blanchon*). Parses the JSON response from the Gemini / OpenAI REST APIs. |
-
-> **Note:** No external eye-animation libraries (such as `FluxGarage_RoboEyes`) are needed. All facial expressions, smooth gaze interpolation, and blinking are rendered natively via `TFT_eSprite` to avoid macro collisions (`N`/`E`) with `mbedtls` and `ArduinoJson`.
-
----
-
-## Configuration & Usage
-
-1. **Choose Your Firmware Variant:**
-   * **Google Gemini:** Open `firmware/wiobot-gemini/wiobot-gemini.ino` and create a key in [Google AI Studio](https://aistudio.google.com/).
-   * **OpenAI GPT:** Open `firmware/wiobot-openai/wiobot-openai.ino` and create a key in the [OpenAI Platform](https://platform.openai.com/api-keys).
-2. **Configure Wi-Fi & API Credentials:**
-   * Fill in your credentials at the top of the selected `.ino` file:
-     ```cpp
-     const char* ssid = "YOUR_WIFI_SSID";
-     const char* password = "YOUR_WIFI_PASSWORD";
-     const char* apiKey = "YOUR_API_KEY"; // or openaiApiKey
-     ```
-3. **Upload to Wio Terminal:**
-   * Connect the Wio Terminal via USB-C and select its serial port under **Tools > Port**.
-   * *(Tip: If the port is not detected, slide the power switch down twice quickly to enter bootloader mode—the blue LED will pulse—and select the new COM port).*
-   * Click **Upload**.
-4. **Interact:**
-   * Wait until the cyan happy eyes appear with **`Press A to speak`**.
-   * Press **Button A** (top-left button on the bezel) and speak clearly for **3.5 seconds** in any language.
+3. Select **Seeeduino Wio Terminal** in Arduino IDE and click **Upload**.
+4. Wait for the happy cyan eyes and `"Press A to speak"` prompt.
+5. Press the top-left button (**A**), speak for up to 3.5 seconds after the high beep, and wait for WioBot's reply.
 
 ---
 
 ## License
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+
+MIT License — feel free to fork, modify, and build upon this project.
