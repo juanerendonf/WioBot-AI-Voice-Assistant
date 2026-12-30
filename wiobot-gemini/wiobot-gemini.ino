@@ -10,7 +10,7 @@ const char* geminiApiKey = "YOUR_GEMINI_API_KEY";
 
 // --- GOOGLE GEMINI API SETTINGS (Direct connection) ---
 const char* host = "generativelanguage.googleapis.com";
-const char* model = "gemini-3.5-flash";
+const char* model = "gemini-3.6-flash";
 
 // --- ROOT CERTIFICATE GTS ROOT R1 ---
 const char* root_ca = \
