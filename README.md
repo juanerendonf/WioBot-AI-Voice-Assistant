@@ -6,6 +6,28 @@
 * **Groq** (`wiobot-groq.ino`) — Ultra-fast Speech-to-Text (`whisper-large-v3-turbo`) + LLM (`openai/gpt-oss-20b`) routed via **Cloudflare AI Gateway**, free tier available.
 * **OpenAI** (`wiobot-openai.ino`) — Native multimodal audio (`gpt-audio-mini`) routed via **Cloudflare AI Gateway**, requires prepaid OpenAI API credits.
 
+## Preview
+
+| Idle / Happy | Listening |
+| :---: | :---: |
+| ![WioBot Idle Happy](assets/wiobot-idle-happy.gif) | ![WioBot Listening](assets/wiobot-listening.gif) |
+
+## Repository Structure
+
+```text
+WioBot-Voice-Assistant/
+├── README.md
+├── assets/
+│   ├── wiobot-idle-happy.gif
+│   └── wiobot-listening.gif
+├── wiobot-gemini/
+│   └── wiobot-gemini.ino
+├── wiobot-groq/
+│   └── wiobot-groq.ino
+└── wiobot-openai/
+    └── wiobot-openai.ino
+```
+
 ---
 
 ## Features
